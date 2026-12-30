@@ -6,7 +6,7 @@ function localTime(d=new Date()){return String(d.getHours()).padStart(2,'0')+':'
 let now=new Date();dateInput.value=localDate(now);timeInput.value=localTime(now);
 function seconds(t){let p=t.split(':').map(Number);return p[0]*3600+p[1]*60+(p[2]||0)}
 function fmt(t){let m=Math.floor(seconds(t)/60)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')}
-function serviceRuns(sid,ymd){let d=DB.calendar.find(x=>x.service_id===sid);let ex=DB.calendar_dates.filter(x=>x.service_id===sid&&x.date===ymd);if(ex.length){return ex[ex.length-1].exception_type==='1'}if(!d||ymd<d.start_date||ymd>d.end_date)return false;let day=new Date(ymd+'T12:00:00').getDay();return d[['sunday','monday','tuesday','wednesday','thursday','friday','saturday'][day]]==='1'}
+function serviceRuns(sid,ymd){let d=DB.calendar.find(x=>x.service_id===sid);let ex=DB.calendar_dates.find(x=>x.service_id===sid&&x.date===ymd);if(ex){if(String(ex.exception_type)==='1')return true;if(String(ex.exception_type)==='2')return false}if(!d||ymd<d.start_date||ymd>d.end_date)return false;let day=new Date(ymd+'T12:00:00').getDay();return d[['sunday','monday','tuesday','wednesday','thursday','friday','saturday'][day]]==='1'}
 function stopName(id){let s=DB.stops.find(x=>x[0]===id);return s?s[1]:id}
 function stopIds(id){let n=stopName(id);return DB.stops.filter(s=>s[1]===n).map(s=>s[0])}
 function routeName(id){let r=DB.routes.find(x=>x.route_id===id);return r?(r.route_short_name||r.agency_name):'?'}
