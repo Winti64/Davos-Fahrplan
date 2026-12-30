@@ -1,7 +1,11 @@
 let DB=null, selected=null, favorites=JSON.parse(localStorage.getItem('davosFavs')||'[]');
 const $=id=>document.getElementById(id);
-const dateInput=$('date');let now=new Date();dateInput.value=now.toISOString().slice(0,10);
-function fmt(t){return t.slice(0,5)}
+const dateInput=$('date'), timeInput=$('time');
+function localDate(d=new Date()){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function localTime(d=new Date()){return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
+let now=new Date();dateInput.value=localDate(now);timeInput.value=localTime(now);
+function seconds(t){let p=t.split(':').map(Number);return p[0]*3600+p[1]*60+(p[2]||0)}
+function fmt(t){let m=Math.floor(seconds(t)/60)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')}
 function serviceRuns(sid,ymd){let d=DB.calendar.find(x=>x.service_id===sid);let ex=DB.calendar_dates.filter(x=>x.service_id===sid&&x.date===ymd);if(ex.length){return ex[ex.length-1].exception_type==='1'}if(!d||ymd<d.start_date||ymd>d.end_date)return false;let day=new Date(ymd+'T12:00:00').getDay();return d[['sunday','monday','tuesday','wednesday','thursday','friday','saturday'][day]]==='1'}
 function stopName(id){let s=DB.stops.find(x=>x[0]===id);return s?s[1]:id}
 function stopIds(id){let n=stopName(id);return DB.stops.filter(s=>s[1]===n).map(s=>s[0])}
@@ -13,10 +17,10 @@ function renderMatches(){let q=$('stopSearch').value.trim().toLocaleLowerCase('d
 $('stopSearch').oninput=renderMatches;
 $('searchButton').onclick=renderMatches;
 $('stopSearch').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();renderMatches()}});
-function renderDepartures(){if(!selected)return;let day=dateInput.value.replaceAll('-','');let out=[];for(let t of DB.trips){if(!serviceRuns(t[2],day))continue;let ids=stopIds(selected);for(let i=0;i<t[5].length;i++){let st=t[5][i];if(!ids.includes(st[0]))continue;let tm=st[2]||st[1];if(!tm)continue;let end=t[5][t[5].length-1];let dest=end[0]===selected?(t[5][0]):end;out.push({tm,route:t[1],dest:stopName(dest[0]),head:t[3]||'',id:t[0]});}}out.sort((a,b)=>a.tm.localeCompare(b.tm));if(!out.length){$('departures').innerHTML='<div class="empty">Für dieses Datum sind keine Abfahrten gefunden.</div>';return}
+function renderDepartures(){if(!selected)return;let day=dateInput.value.replaceAll('-','');let threshold=seconds((timeInput.value||'00:00')+':00');let out=[];for(let t of DB.trips){if(!serviceRuns(t[2],day))continue;let ids=stopIds(selected);for(let i=0;i<t[5].length;i++){let st=t[5][i];if(!ids.includes(st[0]))continue;let tm=st[2]||st[1];if(!tm)continue;let depSeconds=seconds(tm), cutoff=threshold; if(depSeconds>=86400&&cutoff<4*3600)cutoff+=86400; if(depSeconds<cutoff)continue; let end=t[5][t[5].length-1];let dest=end[0]===selected?(t[5][0]):end;out.push({tm,route:t[1],dest:stopName(dest[0]),head:t[3]||'',id:t[0]});}}out.sort((a,b)=>a.tm.localeCompare(b.tm));if(!out.length){$('departures').innerHTML='<div class="empty">Für dieses Datum sind keine Abfahrten gefunden.</div>';return}
 let seen=new Set();out=out.filter(x=>{let k=x.tm+'|'+x.route+'|'+x.dest;if(seen.has(k))return false;seen.add(k);return true});
 $('departures').innerHTML=out.map(x=>'<div class="result"><span class="time">'+fmt(x.tm)+'</span><span class="line">'+routeName(x.route)+'</span><span class="dest"><b>'+x.dest+'</b><small>'+x.head+'</small></span></div>').join('')}
-dateInput.onchange=renderDepartures;
+dateInput.onchange=renderDepartures;timeInput.onchange=renderDepartures;$('nowButton').onclick=()=>{timeInput.value=localTime();renderDepartures()};
 function toggleFav(id){favorites=favorites.includes(id)?favorites.filter(x=>x!==id):[...favorites,id];localStorage.setItem('davosFavs',JSON.stringify(favorites));renderFav();if(selected===id)renderDepartures()}
 function renderFav(){$('favList').innerHTML=favorites.length?favorites.map(id=>'<div class="result"><span class="dest"><b>'+stopName(id)+'</b></span><button class="star" data-id="'+id+'">★</button><button class="stopbtn" data-open="'+id+'">Abfahrten</button></div>').join(''):'<div class="empty">Noch keine Favoriten. Suche eine Haltestelle und füge sie über ★ hinzu.</div>'; $('favList').querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{setTab(false);choose(b.dataset.open)});$('favList').querySelectorAll('.star').forEach(b=>b.onclick=()=>toggleFav(b.dataset.id))}
 
