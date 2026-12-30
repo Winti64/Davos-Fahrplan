@@ -1,0 +1,21 @@
+let DB=null, selected=null, favorites=JSON.parse(localStorage.getItem('davosFavs')||'[]');
+const $=id=>document.getElementById(id);
+const dateInput=$('date');let now=new Date();dateInput.value=now.toISOString().slice(0,10);
+function fmt(t){return t.slice(0,5)}
+function serviceRuns(sid,ymd){let d=DB.calendar.find(x=>x.service_id===sid);let ex=DB.calendar_dates.filter(x=>x.service_id===sid&&x.date===ymd);if(ex.length){return ex[ex.length-1].exception_type==='1'}if(!d||ymd<d.start_date||ymd>d.end_date)return false;let day=new Date(ymd+'T12:00:00').getDay();return d[['sunday','monday','tuesday','wednesday','thursday','friday','saturday'][day]]==='1'}
+function stopName(id){let s=DB.stops.find(x=>x[0]===id);return s?s[1]:id}
+function routeName(id){let r=DB.routes.find(x=>x.route_id===id);return r?(r.route_short_name||r.agency_name):'?'}
+function setTab(f){$('searchView').classList.toggle('hide',f);$('favView').classList.toggle('hide',!f);$('tabSearch').classList.toggle('active',!f);$('tabFav').classList.toggle('active',f);if(f)renderFav()}
+$('tabSearch').onclick=()=>setTab(false);$('tabFav').onclick=()=>setTab(true);
+function choose(id){selected=id;$('stopSearch').value=stopName(id);$('matches').innerHTML='';$('chosen').innerHTML='<div class="muted">Ausgewählt: '+stopName(id)+' <button class="star" id="favToggle">'+(favorites.includes(id)?'★':'☆')+'</button></div>';$('favToggle').onclick=()=>{toggleFav(id);$('favToggle').textContent=favorites.includes(id)?'★':'☆'};$('departures').innerHTML='';renderDepartures()}
+function renderMatches(){let q=$('stopSearch').value.trim().toLocaleLowerCase('de');if(!q){$('matches').innerHTML='';return}let a=DB.stops.filter(s=>(s[1].toLocaleLowerCase('de').includes('davos')||s[1].toLocaleLowerCase('de').includes('sertig'))&&s[1].toLocaleLowerCase('de').includes(q)).sort((a,b)=>a[1].localeCompare(b[1],'de')).slice(0,25);$('matches').innerHTML=a.map(s=>'<button class="stopbtn" data-id="'+s[0]+'">'+s[1]+'</button>').join('');$('matches').querySelectorAll('button').forEach(b=>b.onclick=()=>choose(b.dataset.id))}
+$('stopSearch').oninput=renderMatches;
+function renderDepartures(){if(!selected)return;let day=dateInput.value.replaceAll('-','');let out=[];for(let t of DB.trips){if(!serviceRuns(t[2],day))continue;for(let i=0;i<t[5].length;i++){let st=t[5][i];if(st[0]!==selected)continue;let tm=st[2]||st[1];if(!tm)continue;let end=t[5][t[5].length-1];let dest=end[0]===selected?(t[5][0]):end;out.push({tm,route:t[1],dest:stopName(dest[0]),head:t[3]||'',id:t[0]});}}out.sort((a,b)=>a.tm.localeCompare(b.tm));if(!out.length){$('departures').innerHTML='<div class="empty">Für dieses Datum sind keine Abfahrten gefunden.</div>';return}
+let seen=new Set();out=out.filter(x=>{let k=x.tm+'|'+x.route+'|'+x.dest;if(seen.has(k))return false;seen.add(k);return true});
+$('departures').innerHTML=out.map(x=>'<div class="result"><span class="time">'+fmt(x.tm)+'</span><span class="line">'+routeName(x.route)+'</span><span class="dest"><b>'+x.dest+'</b><small>'+x.head+'</small></span></div>').join('')}
+dateInput.onchange=renderDepartures;
+function toggleFav(id){favorites=favorites.includes(id)?favorites.filter(x=>x!==id):[...favorites,id];localStorage.setItem('davosFavs',JSON.stringify(favorites));renderFav();if(selected===id)renderDepartures()}
+function renderFav(){$('favList').innerHTML=favorites.length?favorites.map(id=>'<div class="result"><span class="dest"><b>'+stopName(id)+'</b></span><button class="star" data-id="'+id+'">★</button><button class="stopbtn" data-open="'+id+'">Abfahrten</button></div>').join(''):'<div class="empty">Noch keine Favoriten. Suche eine Haltestelle und füge sie über ★ hinzu.</div>'; $('favList').querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{setTab(false);choose(b.dataset.open)});$('favList').querySelectorAll('.star').forEach(b=>b.onclick=()=>toggleFav(b.dataset.id))}
+
+fetch('fahrplan.json').then(r=>r.json()).then(d=>{DB=d;$('departures').innerHTML='<div class="muted">Fahrplandaten geladen. Bitte Haltestelle suchen.</div>';if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js')}).catch(()=>$('departures').innerHTML='Fahrplandaten konnten nicht geladen werden.');
+
